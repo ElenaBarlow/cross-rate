@@ -53,22 +53,21 @@ const buildCompareModel = (compareRows, isLightMode) => {
     }))
     .filter((row) => row.points.length > 0 && row.points[0].rate !== 0);
 
-  const dateSets = preparedRows.map((row) => new Set(row.points.map((point) => point.date)));
-  const labels = (preparedRows[0]?.points || [])
-    .map((point) => point.date)
-    .filter((date) => dateSets.every((dates) => dates.has(date)))
-    .sort();
-  const firstDate = labels[0];
+  const labels = [...new Set(preparedRows.flatMap((row) => row.points.map((point) => point.date)))].sort();
 
   const compareColors = [...COMPARE_COLORS.slice(0, -1), isLightMode ? '#000000' : '#FFFFFF'];
   const datasets = preparedRows.map((row, index) => {
     const ratesByDate = new Map(row.points.map((point) => [point.date, point.rate]));
-    const firstRate = firstDate ? ratesByDate.get(firstDate) : 0;
-    const normalizedByDate = new Map(row.points.map((point) => [
-      point.date,
-      firstRate ? ((point.rate - firstRate) / firstRate) * 100 : 0,
-    ]));
-    const data = labels.map((date) => normalizedByDate.get(date) ?? null);
+    const firstRate = row.points[0].rate;
+    let currentRate = firstRate;
+    const data = labels.map((date) => {
+      const rate = ratesByDate.get(date);
+      if (Number.isFinite(rate)) {
+        currentRate = rate;
+      }
+
+      return ((currentRate - firstRate) / firstRate) * 100;
+    });
     const visibleValues = data.filter((value) => value !== null);
     const color = compareColors[index % compareColors.length];
 
