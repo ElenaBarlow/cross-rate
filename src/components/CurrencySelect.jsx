@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faMagnifyingGlass, faAngleDown, faX} from '@fortawesome/free-solid-svg-icons';
 import PropTypes from 'prop-types';
@@ -8,6 +8,7 @@ const CurrencySelect = ({ selectedCurrency, handleCurrency, currencies = [] }) =
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const dropdownRef = useRef(null);
+  const dropdownMenuRef = useRef(null);
   const [placeholderText, setPlaceholderText] = useState("Search Currency");
 
   useEffect(() => {
@@ -43,6 +44,54 @@ const CurrencySelect = ({ selectedCurrency, handleCurrency, currencies = [] }) =
     name.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
+  useLayoutEffect(() => {
+    if (!isOpen) return undefined;
+
+    const alignMenuToRowBoundary = () => {
+      const menu = dropdownMenuRef.current;
+      if (!menu) return;
+
+      menu.style.maxHeight = '';
+      const menuRect = menu.getBoundingClientRect();
+      const borderBottom = parseFloat(getComputedStyle(menu).borderBottomWidth) || 0;
+      const contentBoundary = menuRect.height - borderBottom;
+      const rows = [...menu.querySelectorAll('.currency-select__dropdown-item')];
+      let rowBoundary = 0;
+
+      for (const row of rows) {
+        const bottom = row.getBoundingClientRect().bottom - menuRect.top;
+        if (bottom <= contentBoundary + 0.5) {
+          rowBoundary = bottom;
+        } else {
+          break;
+        }
+      }
+
+      if (rowBoundary > 0) {
+        menu.style.maxHeight = `${rowBoundary + borderBottom}px`;
+      }
+    };
+
+    alignMenuToRowBoundary();
+    window.addEventListener('resize', alignMenuToRowBoundary);
+
+    let resizeObserver;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(alignMenuToRowBoundary);
+      const rows = dropdownMenuRef.current?.querySelectorAll('.currency-select__dropdown-item') || [];
+      rows.forEach((row) => resizeObserver.observe(row));
+    }
+
+    if (document.fonts?.ready) {
+      document.fonts.ready.then(alignMenuToRowBoundary).catch(() => {});
+    }
+
+    return () => {
+      window.removeEventListener('resize', alignMenuToRowBoundary);
+      resizeObserver?.disconnect();
+    };
+  }, [isOpen, searchTerm, currencies]);
+
   const selectedCurrencyName = currencies.find((currency) => currency.code === selectedCurrency)?.name || selectedCurrency;
   
   useEffect(() => {
@@ -66,7 +115,7 @@ const CurrencySelect = ({ selectedCurrency, handleCurrency, currencies = [] }) =
         <span className="currency-select__arrow"><FontAwesomeIcon icon={faAngleDown} /></span>
       </div>
       {isOpen && (
-        <div className="currency-select__dropdown-menu">
+        <div className="currency-select__dropdown-menu" ref={dropdownMenuRef}>
           <div className="currency-select__search-container">
             <span className="currency-select__search-icon">
               <FontAwesomeIcon icon={faMagnifyingGlass} />

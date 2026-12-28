@@ -920,10 +920,6 @@ color: #333;
   .currency-select__clear-icon {
     right: 9%;
   }
-
-  .currency-select__dropdown-menu {
-    max-height: 27.02rem;
-  }
 }
 
 @media (max-width: 375px) {
