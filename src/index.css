@@ -957,3 +957,17 @@ color: #333;
   font-weight: 700;
   padding: 2rem 0;
 }
+
+.currency-select__flag-fallback {
+  width: 1.7rem;
+  margin-right: 0.7rem;
+  margin-left: -0.5rem;
+  text-align: center;
+  flex: 0 0 1.7rem;
+}
+
+.favorites-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}

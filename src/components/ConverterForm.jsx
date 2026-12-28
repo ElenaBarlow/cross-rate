@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import CurrencySelect from './CurrencySelect';
 import { Line } from 'react-chartjs-2'; 
 import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, Title, Tooltip, Legend, Filler } from 'chart.js';
@@ -21,6 +21,23 @@ const getErrorMessage = (error, fallback) => (
   error instanceof Error && error.message ? error.message : fallback
 );
 
+const MAX_AMOUNT = 999999999999.99;
+const amountFormatter = new Intl.NumberFormat(undefined, {
+  maximumFractionDigits: 2,
+});
+const preciseNumberFormatter = new Intl.NumberFormat(undefined, {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+const axisNumberFormatter = new Intl.NumberFormat(undefined, {
+  maximumSignificantDigits: 6,
+});
+
+const formatCompactChartDate = (date, range) => {
+  const [year, month, day] = date.split('-');
+  return range === '5Y' ? `${month}/${year.slice(2)}` : `${day}/${month}`;
+};
+
 const ConverterForm = ({ isLightMode }) => {
   const [amount, setAmount] = useState('0');
   const [debouncedAmount, setDebouncedAmount] = useState('0');
@@ -32,7 +49,7 @@ const ConverterForm = ({ isLightMode }) => {
   const [buttonText, setButtonText] = useState("Save Favorite");
   const [currencies, setCurrencies] = useState([]);
   const [currencyListError, setCurrencyListError] = useState('');
-  const [rate, setRate] = useState(null);
+  const [rateData, setRateData] = useState(null);
   const [isRateLoading, setIsRateLoading] = useState(true);
   const [rateError, setRateError] = useState('');
   const [chartPoints, setChartPoints] = useState([]);
@@ -77,18 +94,18 @@ const ConverterForm = ({ isLightMode }) => {
     let ignore = false;
 
     setIsRateLoading(true);
-    setRate(null);
+    setRateData(null);
     setRateError('');
 
     getLatestRate(fromCurrency, toCurrency)
       .then((data) => {
         if (!ignore) {
-          setRate(data.rate);
+          setRateData(data);
         }
       })
       .catch((error) => {
         if (!ignore) {
-          setRate(null);
+          setRateData(null);
           setRateError(getErrorMessage(error, 'Unable to load the exchange rate.'));
         }
       })
@@ -139,6 +156,9 @@ const ConverterForm = ({ isLightMode }) => {
 
   const currencySymbol = currenciesByCode[fromCurrency]?.symbol || '';
 
+  const rate = rateData?.rate ?? null;
+  const rateDate = rateData?.date ?? '';
+
   const conversion = useMemo(() => {
     if (rate === null) return null;
 
@@ -162,35 +182,53 @@ const ConverterForm = ({ isLightMode }) => {
     }
 
     return {
-      inputAmount: debouncedAmount === '' ? '0' : String(debouncedAmount),
-      convertedAmount: convertedAmount.toFixed(2),
-      commission: commission.toFixed(2),
-      finalAmount: finalAmount.toFixed(2),
+      inputAmount: amountFormatter.format(numericAmount),
+      convertedAmount: preciseNumberFormatter.format(convertedAmount),
+      commission: preciseNumberFormatter.format(commission),
+      finalAmount: preciseNumberFormatter.format(finalAmount),
     };
   }, [debouncedAmount, commissionRate, rate]);
 
+  const displayChartPoints = useMemo(() => {
+    if (!rateData?.date || rate === null || chartPoints.length === 0) {
+      return chartPoints;
+    }
+
+    const currentPoint = { date: rateData.date, rate };
+    const lastPoint = chartPoints[chartPoints.length - 1];
+
+    if (lastPoint.date === currentPoint.date) {
+      return [...chartPoints.slice(0, -1), currentPoint];
+    }
+
+    if (lastPoint.date < currentPoint.date) {
+      return [...chartPoints, currentPoint];
+    }
+
+    return chartPoints;
+  }, [chartPoints, rateData, rate]);
+
   const percentageChange = useMemo(() => {
-    if (chartPoints.length < 2) return 0;
+    if (chartPoints.length === 0 || rate === null) return 0;
 
     const initialRate = chartPoints[0].rate;
-    const latestRate = chartPoints[chartPoints.length - 1].rate;
 
     if (!initialRate) return 0;
 
-    const change = ((latestRate - initialRate) / initialRate) * 100;
+    const change = ((rate - initialRate) / initialRate) * 100;
     return Number.isFinite(change) ? change : 0;
-  }, [chartPoints]);
+  }, [chartPoints, rate]);
 
   const formattedPercentageChange = percentageChange === 0
     ? '0.00'
-    : `${percentageChange > 0 ? '+' : ''}${percentageChange.toFixed(2)}`;
+    : `${percentageChange > 0 ? '+' : '-'}${preciseNumberFormatter.format(Math.abs(percentageChange))}`;
 
   const chartData = {
-    labels: chartPoints.map((point) => point.date),
+    labels: displayChartPoints.map((point) => point.date),
     datasets: [
       {
         label: `Exchange Rate: ${fromCurrency} to ${toCurrency} Chart`,
-        data: chartPoints.map((point) => point.rate),
+        data: displayChartPoints.map((point) => point.rate),
         borderColor: '#3367d6',
         backgroundColor: 'rgba(51, 103, 214, 0.2)', 
         hoverBackgroundColor: 'rgba(51, 103, 214, 0.1)', 
@@ -201,12 +239,19 @@ const ConverterForm = ({ isLightMode }) => {
     ],
   };
   
+  const useCompactDateLabels = windowWidth <= 520;
+
   const chartOptions = {
     responsive: true,
     maintainAspectRatio: false,
     plugins: {
       legend: {
         display: false,
+      },
+      tooltip: {
+        callbacks: {
+          label: (context) => axisNumberFormatter.format(context.parsed.y),
+        },
       }, 
     },
     scales: {
@@ -214,7 +259,16 @@ const ConverterForm = ({ isLightMode }) => {
         ticks: {
           autoSkip: true,
           maxRotation: 0,
-          maxTicksLimit: selectedTimeRange === '5Y' ? 6 : selectedTimeRange === '1Y' ? 8 : 10,
+          maxTicksLimit: useCompactDateLabels ? 4 : selectedTimeRange === '5Y' ? 6 : selectedTimeRange === '1Y' ? 8 : 10,
+          callback(value) {
+            const label = this.getLabelForValue(value);
+            return useCompactDateLabels ? formatCompactChartDate(label, selectedTimeRange) : label;
+          },
+        },
+      },
+      y: {
+        ticks: {
+          callback: (value) => axisNumberFormatter.format(value),
         },
       },
     },
@@ -329,10 +383,14 @@ const ConverterForm = ({ isLightMode }) => {
 
   const handleChange = (e) => {
     const value = e.target.value;
-  
     const regex = /^\d+(\.\d{0,2})?$/;
-  
-    if (value === "" || regex.test(value)) {
+
+    if (value === "") {
+      setAmount(value);
+      return;
+    }
+
+    if (regex.test(value) && Number(value) <= MAX_AMOUNT) {
       setAmount(value);
     }
   };
@@ -423,7 +481,7 @@ const ConverterForm = ({ isLightMode }) => {
             className="amount-input"
             value={amount}
             onChange={handleChange}
-            maxLength={19}
+            maxLength={15}
             required
           />
       </div>
@@ -439,7 +497,17 @@ const ConverterForm = ({ isLightMode }) => {
         className="commission-input"
         onChange={(e) => {
           const value = e.target.value;
-          if (value === '' || value.length <= 19) {
+          if (value === '') {
+            setCommissionRate(value);
+            return;
+          }
+
+          const numericValue = Number(value);
+          if (!Number.isFinite(numericValue)) return;
+
+          if (numericValue < 0) {
+            setCommissionRate('0');
+          } else if (value.length <= 19) {
             setCommissionRate(value);
           }
         }}
@@ -516,7 +584,8 @@ const ConverterForm = ({ isLightMode }) => {
             <>
               {`${conversion.inputAmount} ${fromCurrency} = ${conversion.convertedAmount} ${toCurrency}`} <br />
               {`Fee: ${conversion.commission} ${toCurrency}`} <br />
-              {`Final: ${conversion.finalAmount} ${toCurrency}`}
+              {`Final: ${conversion.finalAmount} ${toCurrency}`} <br />
+              {`Rate date: ${rateDate}`}
             </>
           ) : (
             'Enter a valid amount.'
@@ -545,7 +614,7 @@ const ConverterForm = ({ isLightMode }) => {
           <div className="chart-title">
           <h2 className="chart-title">
             Exchange Rate Chart
-            {!isChartLoading && !chartError && chartPoints.length > 1 && (
+            {!isChartLoading && !chartError && displayChartPoints.length > 1 && (
               <span className={`percentage-change ${percentageChange < 0 ? 'decrease' : percentageChange > 0 ? 'increase' : 'neutral'}`}> ({formattedPercentageChange}%)</span>
             )}
           </h2>
@@ -574,17 +643,17 @@ const ConverterForm = ({ isLightMode }) => {
         </button>
 
         {/* Display favorite pairs */}
+        <ul className="favorites-list">
         {favorites.map((pair, index) => (
-           <React.Fragment key={index}>
-  <div className="favorites-li-edit-button-flex">
-    <li onClick={() => handleSelectFavorite(pair)} className="favorite-item">
+  <li key={index} className="favorites-li-edit-button-flex">
+    <span onClick={() => handleSelectFavorite(pair)} className="favorite-item">
       ⭐ {pair.customName || `${pair.fromCurrency} - ${pair.toCurrency}`}
-    </li>
-    <button onClick={() => handleEditFavorite(index)} className="edit-button">
+    </span>
+    <button type="button" onClick={() => handleEditFavorite(index)} className="edit-button">
     <FontAwesomeIcon icon={faPenToSquare} />
     </button>
 
-    <button  className='delete-bin' onClick={() => handleDeleteFavorite(pair)}>
+    <button type="button" className='delete-bin' onClick={() => handleDeleteFavorite(pair)}>
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
                     fill="none"
@@ -623,10 +692,9 @@ const ConverterForm = ({ isLightMode }) => {
                     </defs>
                   </svg>
                 </button>
-  </div>
-
-  </React.Fragment> 
+  </li>
 ))}
+        </ul>
 {isEditOpen && (
   <div className="popup" onClick={handleEditCancel}>
     <div className="popup-content" onClick={(e) => e.stopPropagation()}>
@@ -641,7 +709,7 @@ const ConverterForm = ({ isLightMode }) => {
       />
         </div> 
     
-        <button onClick={handleEditSave} className='save-edit-button'>
+        <button type="button" onClick={handleEditSave} className='save-edit-button'>
   <div className="svg-wrapper-1">
     <div className="save-edit-icon-container">
       <svg
@@ -660,7 +728,7 @@ const ConverterForm = ({ isLightMode }) => {
   <span>Save</span>
 </button>
      
-      <button onClick={handleEditCancel} className='popup-close-button'><FontAwesomeIcon icon={faX} /> </button>
+      <button type="button" onClick={handleEditCancel} className='popup-close-button'><FontAwesomeIcon icon={faX} /> </button>
     </div>
   </div>
 )}

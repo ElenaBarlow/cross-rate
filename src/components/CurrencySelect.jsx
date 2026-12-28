@@ -6,6 +6,7 @@ import PropTypes from 'prop-types';
 const CurrencySelect = ({ selectedCurrency, handleCurrency, currencies = [] }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [flagError, setFlagError] = useState(false);
   const dropdownRef = useRef(null);
   const [placeholderText, setPlaceholderText] = useState("Search Currency");
 
@@ -44,6 +45,10 @@ const CurrencySelect = ({ selectedCurrency, handleCurrency, currencies = [] }) =
 
   const countryCode = selectedCurrency.substring(0, 2);
   const selectedCurrencyName = currencies.find((currency) => currency.code === selectedCurrency)?.name || selectedCurrency;
+
+  useEffect(() => {
+    setFlagError(false);
+  }, [selectedCurrency]);
   
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -61,7 +66,16 @@ const CurrencySelect = ({ selectedCurrency, handleCurrency, currencies = [] }) =
   return (
     <div className="currency-select" ref={dropdownRef}>
       <div className="currency-select__selected-value" onClick={toggleDropdown}>
-        <img src={`https://flagsapi.com/${countryCode}/shiny/64.png`} alt="Flag" className="currency-select__flag" />
+        {!flagError ? (
+          <img
+            src={`https://flagsapi.com/${countryCode}/shiny/64.png`}
+            alt=""
+            className="currency-select__flag"
+            onError={() => setFlagError(true)}
+          />
+        ) : (
+          <span className="currency-select__flag-fallback" aria-hidden="true">¤</span>
+        )}
         <span className='currency-select-name-text'>{selectedCurrency} - {selectedCurrencyName}</span>
         <span className="currency-select__arrow"><FontAwesomeIcon icon={faAngleDown} /></span>
       </div>
@@ -91,7 +105,6 @@ const CurrencySelect = ({ selectedCurrency, handleCurrency, currencies = [] }) =
                 className="currency-select__dropdown-item"
                 onClick={() => handleOptionClick(code)}
               >
-                <img src={`https://flagsapi.com/${code.substring(0, 2)}/shiny/64.png`} alt="Flag" className="currency-select__flag" />
                 <div >
                   <span className="currency-select__code">{code}-</span>
                   <span className="currency-select__name">{name}</span>
