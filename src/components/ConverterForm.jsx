@@ -1,171 +1,196 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import CurrencySelect from './CurrencySelect';
 import { Line } from 'react-chartjs-2'; 
 import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, Title, Tooltip, Legend, Filler } from 'chart.js';
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faRightLeft, faStar, faPenToSquare, faX } from '@fortawesome/free-solid-svg-icons';
+import PropTypes from 'prop-types';
+import { getCurrencies, getLatestRate, getTimeSeries } from '../api/frankfurter';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Title, Tooltip, Legend, Filler);
 
-const currencySymbols = {
-  AED: "﷼", AFN: "؋", ALL: "L", AMD: "֏", ANG: "ƒ", AOA: "Kz", ARS: "$", AUD: "$", AWG: "ƒ", AZN: "₼",
-  BAM: "KM", BBD: "$", BDT: "৳", BGN: "лв", BHD: "د.ب", BIF: "FBu", BMD: "$", BND: "$", BOB: "Bs", BRL: "R$",
-  BSD: "$", BTN: "Nu.", BWP: "P", BYN: "Br", BZD: "$", CAD: "$", CDF: "FC", CHF: "CHF", CLP: "$", CNY: "¥",
-  COP: "$", CRC: "₡", CUP: "₱", CVE: "$", CZK: "Kč", DJF: "FDj", DKK: "kr", DOP: "RD$", DZD: "د.ج", EGP: "ج.م",
-  ERN: "Nfa", ETB: "Br", EUR: "€", FJD: "$", FKP: "£", FOK: "kr", GBP: "£", GEL: "₾", GGP: "£", GHS: "¢",
-  GIP: "£", GMD: "D", GNF: "FG", GTQ: "Q", GYD: "$", HKD: "$", HNL: "L", HRK: "kn", HTG: "G", HUF: "Ft",
-  IDR: "Rp", IMP: "£", INR: "₹", IQD: "ع.د", IRR: "﷼", ISK: "kr", JEP: "£", JMD: "J$", JOD: "د.ا", JPY: "¥",
-  KES: "KSh", KGS: "сом", KHR: "៛", KID: "$", KMF: "Fr", KRW: "₩", KWD: "د.ك", KYD: "$", KZT: "₸", LAK: "₭",
-  LBP: "ل.ل", LKR: "Rs", LRD: "$", LSL: "L", LYD: "ل.د", MAD: "د.م.", MDL: "L", MGA: "Ar", MKD: "ден", MMK: "K",
-  MNT: "₮", MOP: "MOP$", MRU: "UM", MUR: "₨", MVR: "ރ", MWK: "MK", MXN: "$", MYR: "RM", MZN: "MT", NAD: "$",
-  NGN: "₦", NIO: "C$", NOK: "kr", NPR: "Rs", NZD: "$", OMR: "﷼", PAB: "B/.", PEN: "S/", PGK: "K", PHP: "₱",
-  PKR: "Rs", PLN: "zł", PYG: "₲", QAR: "ر.ق", RON: "lei", RSD: "дин", RUB: "₽", RWF: "Fr", SAR: "ر.س", SBD: "$",
-  SCR: "₨", SDG: "ج.س.", SEK: "kr", SGD: "$", SHP: "£", SLL: "Le", SOS: "Sh", SRD: "$", SSP: "£", STN: "Db",
-  SVC: "$", SYP: "ل.س", SZL: "E", THB: "฿", TJS: "ЅМ", TMT: "T", TND: "د.ت", TOP: "T$", TRY: "₺", TTD: "$",
-  TVD: "$", TZS: "Sh", UAH: "₴", UGX: "USh", USD: "$", UYU: "$U", UZS: "soʻm", VES: "Bs.S", VND: "₫", VUV: "Vt",
-  WST: "WS$", XAF: "Fr", XAG: "XAG", XAU: "XAU", XCD: "$", XDR: "XDR", XOF: "Fr", XPF: "Fr", YER: "﷼", ZAR: "R",
-  ZMK: "ZK", ZWL: "Z$"
-};
+const timeRangeButtons = [
+  { label: '5D', value: '5D' },
+  { label: '1W', value: '1W' },
+  { label: '1M', value: '1M' },
+  { label: '1Y', value: '1Y' },
+  { label: '5Y', value: '5Y' },
+];
+
+const getErrorMessage = (error, fallback) => (
+  error instanceof Error && error.message ? error.message : fallback
+);
 
 const ConverterForm = ({ isLightMode }) => {
-  const [amount, setAmount] = useState(0);
+  const [amount, setAmount] = useState('0');
+  const [debouncedAmount, setDebouncedAmount] = useState('0');
   const [fromCurrency, setFromCurrency] = useState("USD");
   const [toCurrency, setToCurrency] = useState("EGP");
-  const [result, setResult] = useState("");
   const [favorites, setFavorites] = useState([]);
   const [commissionRate, setCommissionRate] = useState(0);
   const [isFavorite, setIsFavorite] = useState(false);
   const [buttonText, setButtonText] = useState("Save Favorite");
-  const [currencySymbol, setCurrencySymbol] = useState(currencySymbols[fromCurrency] || "$");
-  const [hasFetched, setHasFetched] = useState(false);
-  const [historicalRates, setHistoricalRates] = useState([]);
-  const [dates, setDates] = useState([]);
+  const [currencies, setCurrencies] = useState([]);
+  const [currencyListError, setCurrencyListError] = useState('');
+  const [rate, setRate] = useState(null);
+  const [isRateLoading, setIsRateLoading] = useState(true);
+  const [rateError, setRateError] = useState('');
+  const [chartPoints, setChartPoints] = useState([]);
+  const [isChartLoading, setIsChartLoading] = useState(true);
+  const [chartError, setChartError] = useState('');
   const [selectedTimeRange, setSelectedTimeRange] = useState('1M'); 
-  const [percentageChange, setPercentageChange] = useState(0);
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
   const [chartInstance, setChartInstance] = useState(null); 
   const [swapButtonMobile, setSwapButtonMobile] = useState(window.innerWidth <= 520);
 
-  const timeRanges = {
-    '1D': 1,
-    '5D': 5,
-    '1W': 7,
-    '1M': 30,
-    '1Y': 365,
-    '5Y': 5 * 365,
-  };
+  useEffect(() => {
+    const timeoutId = setTimeout(() => {
+      setDebouncedAmount(amount);
+    }, 300);
 
-  const timeRangeButtons = [
-    { label: '1D', value: '1D' },
-    { label: '5D', value: '5D' },
-    { label: '1W', value: '1W' },
-    { label: '1M', value: '1M' },
-    { label: '1Y', value: '1Y' },
-    { label: '5Y', value: '5Y' },
-  ];
+    return () => clearTimeout(timeoutId);
+  }, [amount]);
 
   useEffect(() => {
-    setCurrencySymbol(currencySymbols[fromCurrency] || "$");
-  }, [fromCurrency]);
-  
-  const calculatePercentageChange = (historicalRates) => {
-    if (historicalRates.length < 2) return '0.00'; 
-    
-    const initialRate = historicalRates[0];
-    const latestRate = historicalRates[historicalRates.length - 1];
-    
-    if (initialRate === 0) return '0.00'; 
-    
-    const percentageChange = ((latestRate - initialRate) / initialRate * 100).toFixed(2);
-    
-    return parseFloat(percentageChange) === 0 ? '0.00' : (percentageChange > 0 ? `+${percentageChange}` : percentageChange);
-  };
-  
-   const getExchangeRate = async () => {
-    const API_KEY = import.meta.env.VITE_API_KEY; 
-    const API_URL = `https://openexchangerates.org/api/latest.json?app_id=${API_KEY}`; 
+    let ignore = false;
 
-    try {
-      const response = await fetch(API_URL);
-      const data = await response.json();
-      const fromRate = data.rates[fromCurrency];
-      const toRate = data.rates[toCurrency];
-
-      if (!fromRate || !toRate) throw Error("Invalid currency pair!");
-  
-      const rate = toRate / fromRate;
-      const convertedAmount = (rate * amount).toFixed(2);
-      const commission = (convertedAmount * (commissionRate / 100)).toFixed(2);
-      const finalAmount = (convertedAmount - commission).toFixed(2);
-  
-      setResult(
-        <>
-          {`${amount} ${fromCurrency} = ${convertedAmount} ${toCurrency}`} <br />
-          {`Fee: ${commission} ${toCurrency}`} <br />
-          {`Final: ${finalAmount} ${toCurrency}`}
-        </>
-      );
-    } catch (error) {
-      console.log(error);
-    } finally {
-      setHasFetched(true);
-    }
-  };
-
-  const getHistoricalRates = async (days) => {
-    const API_KEY = import.meta.env.VITE_API_KEY;
-    const historicalRates = [];
-    const dates = [];
-    const today = new Date();
-    const interval = days === 1 ? 1 / 24 : (days > 365 ? 7 : 1);
-    
-    for (let i = 0; i < days; i += interval) {
-      const date = new Date(today);
-      if (days === 1) {
-        date.setHours(today.getHours() - i * 24);
-      } else {
-        date.setDate(today.getDate() - i);
-      }
-      const formattedDate = date.toISOString().split('T')[0];
-      const API_URL = `https://openexchangerates.org/api/historical/${formattedDate}.json?app_id=${API_KEY}`;
-    
-      try {
-        const response = await fetch(API_URL);
-        const data = await response.json();
-        const fromRate = data.rates[fromCurrency];
-        const toRate = data.rates[toCurrency];
-    
-        if (fromRate && toRate) {
-          const rate = toRate / fromRate;
-          historicalRates.push(rate);
-          dates.push(formattedDate);
-        } else {
-          throw new Error('Missing data for selected currencies');
+    getCurrencies()
+      .then((currencyList) => {
+        if (!ignore) {
+          setCurrencies(currencyList);
+          setCurrencyListError('');
         }
-      } catch (error) {
-        console.log("Error fetching historical data: ", error);
-        historicalRates.push(null);
-        dates.push(formattedDate);
-      }
-    }
-    
-    setHistoricalRates(historicalRates.reverse());
-    setDates(dates.reverse());
+      })
+      .catch((error) => {
+        if (!ignore) {
+          setCurrencies([]);
+          setCurrencyListError(getErrorMessage(error, 'Unable to load the currency list.'));
+        }
+      });
 
-    const percentageChange = calculatePercentageChange(historicalRates);
-    setPercentageChange(percentageChange);
-  };
-  
+    return () => {
+      ignore = true;
+    };
+  }, []);
+
   useEffect(() => {
-    getHistoricalRates(timeRanges[selectedTimeRange]);
+    let ignore = false;
+
+    setIsRateLoading(true);
+    setRate(null);
+    setRateError('');
+
+    getLatestRate(fromCurrency, toCurrency)
+      .then((data) => {
+        if (!ignore) {
+          setRate(data.rate);
+        }
+      })
+      .catch((error) => {
+        if (!ignore) {
+          setRate(null);
+          setRateError(getErrorMessage(error, 'Unable to load the exchange rate.'));
+        }
+      })
+      .finally(() => {
+        if (!ignore) {
+          setIsRateLoading(false);
+        }
+      });
+
+    return () => {
+      ignore = true;
+    };
+  }, [fromCurrency, toCurrency]);
+
+  useEffect(() => {
+    let ignore = false;
+
+    setIsChartLoading(true);
+    setChartPoints([]);
+    setChartError('');
+
+    getTimeSeries(fromCurrency, toCurrency, selectedTimeRange)
+      .then((points) => {
+        if (!ignore) {
+          setChartPoints(points);
+        }
+      })
+      .catch((error) => {
+        if (!ignore) {
+          setChartPoints([]);
+          setChartError(getErrorMessage(error, 'Unable to load the exchange rate chart.'));
+        }
+      })
+      .finally(() => {
+        if (!ignore) {
+          setIsChartLoading(false);
+        }
+      });
+
+    return () => {
+      ignore = true;
+    };
   }, [fromCurrency, toCurrency, selectedTimeRange]);
 
+  const currenciesByCode = useMemo(() => (
+    Object.fromEntries(currencies.map((currency) => [currency.code, currency]))
+  ), [currencies]);
+
+  const currencySymbol = currenciesByCode[fromCurrency]?.symbol || '';
+
+  const conversion = useMemo(() => {
+    if (rate === null) return null;
+
+    const numericAmount = debouncedAmount === '' || debouncedAmount === null || debouncedAmount === undefined
+      ? 0
+      : Number(debouncedAmount);
+    const numericCommissionRate = commissionRate === '' || commissionRate === null || commissionRate === undefined
+      ? 0
+      : Number(commissionRate);
+
+    if (!Number.isFinite(numericAmount) || !Number.isFinite(numericCommissionRate)) {
+      return null;
+    }
+
+    const convertedAmount = rate * numericAmount;
+    const commission = convertedAmount * (numericCommissionRate / 100);
+    const finalAmount = convertedAmount - commission;
+
+    if (![convertedAmount, commission, finalAmount].every(Number.isFinite)) {
+      return null;
+    }
+
+    return {
+      inputAmount: debouncedAmount === '' ? '0' : String(debouncedAmount),
+      convertedAmount: convertedAmount.toFixed(2),
+      commission: commission.toFixed(2),
+      finalAmount: finalAmount.toFixed(2),
+    };
+  }, [debouncedAmount, commissionRate, rate]);
+
+  const percentageChange = useMemo(() => {
+    if (chartPoints.length < 2) return 0;
+
+    const initialRate = chartPoints[0].rate;
+    const latestRate = chartPoints[chartPoints.length - 1].rate;
+
+    if (!initialRate) return 0;
+
+    const change = ((latestRate - initialRate) / initialRate) * 100;
+    return Number.isFinite(change) ? change : 0;
+  }, [chartPoints]);
+
+  const formattedPercentageChange = percentageChange === 0
+    ? '0.00'
+    : `${percentageChange > 0 ? '+' : ''}${percentageChange.toFixed(2)}`;
+
   const chartData = {
-    labels: dates,
+    labels: chartPoints.map((point) => point.date),
     datasets: [
       {
         label: `Exchange Rate: ${fromCurrency} to ${toCurrency} Chart`,
-        data: historicalRates,
+        data: chartPoints.map((point) => point.rate),
         borderColor: '#3367d6',
         backgroundColor: 'rgba(51, 103, 214, 0.2)', 
         hoverBackgroundColor: 'rgba(51, 103, 214, 0.1)', 
@@ -183,20 +208,30 @@ const ConverterForm = ({ isLightMode }) => {
       legend: {
         display: false,
       }, 
-    }
+    },
+    scales: {
+      x: {
+        ticks: {
+          autoSkip: true,
+          maxRotation: 0,
+          maxTicksLimit: selectedTimeRange === '5Y' ? 6 : selectedTimeRange === '1Y' ? 8 : 10,
+        },
+      },
+    },
   }
 
   const handleTimeRangeChange = (range) => {
     setSelectedTimeRange(range);
   };
 
-  useEffect(() => {
-    getExchangeRate();
-  }, [fromCurrency, toCurrency, amount, commissionRate]);
+  const resultErrorMessage = rateError
+    ? `Unable to load exchange rate: ${rateError}`
+    : currencyListError
+      ? `Unable to load currency list: ${currencyListError}`
+      : '';
 
   const handleFormSubmit = (e) => {
     e.preventDefault();
-    getExchangeRate();
   };
 
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -315,15 +350,9 @@ const ConverterForm = ({ isLightMode }) => {
   const handleSelectFavorite = (pair) => {
     setFromCurrency(pair.fromCurrency);
     setToCurrency(pair.toCurrency);
-    setAmount(pair.amount);
-    setCommissionRate(pair.commissionRate);
-    getExchangeRate();
+    setAmount(String(pair.amount ?? ''));
+    setCommissionRate(pair.commissionRate ?? 0);
   };
-  
-
-  useEffect(() => {
-    getExchangeRate();
-  }, [fromCurrency, toCurrency]);
 
   const getCurrentDate = () => {
     const today = new Date();
@@ -388,7 +417,7 @@ const ConverterForm = ({ isLightMode }) => {
     {/* Amount Input */}
     <div className='label-wrap first-label-wrap'>
       <label>Amount:</label>
-        <div className="form-input" currency-symbol={currencySymbol}>
+        <div className="form-input" data-currency-symbol={currencySymbol}>
           <input
             type="text"
             className="amount-input"
@@ -411,8 +440,7 @@ const ConverterForm = ({ isLightMode }) => {
         onChange={(e) => {
           const value = e.target.value;
           if (value === '' || value.length <= 19) {
-            const parsedValue = value === '' ? '' : parseFloat(value).toFixed(2);
-            setCommissionRate(parsedValue === '' ? '' : parseFloat(parsedValue));
+            setCommissionRate(value);
           }
         }}
         min="0"
@@ -449,6 +477,7 @@ const ConverterForm = ({ isLightMode }) => {
       <CurrencySelect
         selectedCurrency={fromCurrency}
         handleCurrency={setFromCurrency}
+        currencies={currencies}
         isLightMode={isLightMode}
       />
   
@@ -468,6 +497,7 @@ const ConverterForm = ({ isLightMode }) => {
       <CurrencySelect
         selectedCurrency={toCurrency}
         handleCurrency={setToCurrency}
+        currencies={currencies}
         isLightMode={isLightMode}
       />
    
@@ -477,8 +507,20 @@ const ConverterForm = ({ isLightMode }) => {
         
               <hr ></hr>
 
-        <p className="exchange-rate-result">
-          {result}
+        <p className="exchange-rate-result" aria-live="polite">
+          {isRateLoading ? (
+            'Loading exchange rate...'
+          ) : resultErrorMessage ? (
+            resultErrorMessage
+          ) : conversion ? (
+            <>
+              {`${conversion.inputAmount} ${fromCurrency} = ${conversion.convertedAmount} ${toCurrency}`} <br />
+              {`Fee: ${conversion.commission} ${toCurrency}`} <br />
+              {`Final: ${conversion.finalAmount} ${toCurrency}`}
+            </>
+          ) : (
+            'Enter a valid amount.'
+          )}
         </p>
 
        
@@ -487,6 +529,7 @@ const ConverterForm = ({ isLightMode }) => {
           <div className="time-range-buttons">
             {timeRangeButtons.map((button) => (
               <button
+                type="button"
                 key={button.value}
                 className={`time-range-button ${selectedTimeRange === button.value ? 'active' : ''}`}
                 onClick={() => handleTimeRangeChange(button.value)}
@@ -501,16 +544,25 @@ const ConverterForm = ({ isLightMode }) => {
         <div className="chart-container">
           <div className="chart-title">
           <h2 className="chart-title">
-  Exchange Rate Chart<span className={`percentage-change ${percentageChange < 0 ? 'decrease' : percentageChange > 0 ? 'increase' : 'neutral'}`}> ({percentageChange}%)</span>
-</h2>
+            Exchange Rate Chart
+            {!isChartLoading && !chartError && chartPoints.length > 1 && (
+              <span className={`percentage-change ${percentageChange < 0 ? 'decrease' : percentageChange > 0 ? 'increase' : 'neutral'}`}> ({formattedPercentageChange}%)</span>
+            )}
+          </h2>
 
           </div>
           <div className="chart">
-            <Line 
-              data={chartData} 
-              options={chartOptions} 
-              ref={(chart) => setChartInstance(chart)} 
-            />
+            {isChartLoading ? (
+              <p className="chart-status">Loading chart...</p>
+            ) : chartError ? (
+              <p className="chart-status" role="alert">Unable to load chart: {chartError}</p>
+            ) : (
+              <Line 
+                data={chartData} 
+                options={chartOptions} 
+                ref={(chart) => setChartInstance(chart)} 
+              />
+            )}
           </div>
           </div>
 
@@ -617,6 +669,10 @@ const ConverterForm = ({ isLightMode }) => {
       </form>
     </div>
   );
+};
+
+ConverterForm.propTypes = {
+  isLightMode: PropTypes.bool.isRequired,
 };
 
 export default ConverterForm;

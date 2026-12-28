@@ -225,14 +225,14 @@ label {
 }
 
 
-[currency-symbol] {
+[data-currency-symbol] {
   font-size: 1rem;
   font-weight: 600;
   color: #000000;
 }
 
-[currency-symbol]:before {
-  content: attr(currency-symbol);
+[data-currency-symbol]:before {
+  content: attr(data-currency-symbol);
 }
 
 /* End */
@@ -951,4 +951,9 @@ color: #333;
   .currency-select__clear-icon {
     right: 11%;
   }
+}
+.chart-status {
+  text-align: center;
+  font-weight: 700;
+  padding: 2rem 0;
 }

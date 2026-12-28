@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import ConverterForm from "./components/ConverterForm";
 import '../src/index.css';
 function App() {
