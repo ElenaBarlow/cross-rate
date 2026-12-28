@@ -478,6 +478,21 @@ margin: 0 auto;
   max-width: 100%; 
 } 
 
+.rate-date {
+  color: #333;
+  font-size: 0.85rem;
+  font-weight: 600;
+  margin-top: 0.4rem;
+  text-align: center;
+}
+
+.input-limit-message {
+  color: red;
+  font-size: 0.8rem;
+  font-weight: 600;
+  margin-top: 0.4rem;
+}
+
 /* End */
 
 /* Favourite Button */

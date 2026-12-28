@@ -1,5 +1,5 @@
+import { useEffect, useState } from 'react';
 import PropTypes from 'prop-types';
-import currencyFlagsSprite from '../img/currency-flags.svg?raw';
 
 const currenciesWithoutSingleCountry = new Set([
   'ANG',
@@ -12,6 +12,43 @@ const currenciesWithoutSingleCountry = new Set([
   'XPF',
 ]);
 
+const spriteUrl = `${import.meta.env.BASE_URL}currency-flags.svg`;
+let spriteLoaded = false;
+let spriteRequest = null;
+
+const loadCurrencyFlagsSprite = () => {
+  if (spriteLoaded) return Promise.resolve();
+
+  if (!spriteRequest) {
+    spriteRequest = fetch(spriteUrl)
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error(`Unable to load the currency flag artwork (${response.status}).`);
+        }
+
+        return response.text();
+      })
+      .then((sprite) => {
+        if (!document.getElementById('currency-flags-inline')) {
+          const container = document.createElement('div');
+          container.id = 'currency-flags-inline';
+          container.className = 'currency-flags-sprite';
+          container.setAttribute('aria-hidden', 'true');
+          container.innerHTML = sprite;
+          document.body.appendChild(container);
+        }
+
+        spriteLoaded = true;
+      })
+      .catch((error) => {
+        spriteRequest = null;
+        throw error;
+      });
+  }
+
+  return spriteRequest;
+};
+
 const getFlagCountryCode = (currencyCode) => {
   if (currencyCode === 'EUR') return 'eu';
   if (currenciesWithoutSingleCountry.has(currencyCode)) return null;
@@ -19,9 +56,25 @@ const getFlagCountryCode = (currencyCode) => {
 };
 
 const CurrencyFlag = ({ currencyCode }) => {
+  const [isSpriteReady, setIsSpriteReady] = useState(spriteLoaded);
   const countryCode = getFlagCountryCode(currencyCode);
 
-  if (!countryCode) {
+  useEffect(() => {
+    if (isSpriteReady) return undefined;
+
+    let ignore = false;
+    loadCurrencyFlagsSprite()
+      .then(() => {
+        if (!ignore) setIsSpriteReady(true);
+      })
+      .catch(() => {});
+
+    return () => {
+      ignore = true;
+    };
+  }, [isSpriteReady]);
+
+  if (!countryCode || !isSpriteReady) {
     return (
       <span className="currency-select__flag currency-select__flag-fallback" aria-hidden="true">¤</span>
     );
@@ -37,13 +90,5 @@ const CurrencyFlag = ({ currencyCode }) => {
 CurrencyFlag.propTypes = {
   currencyCode: PropTypes.string.isRequired,
 };
-
-export const CurrencyFlagsSprite = () => (
-  <div
-    className="currency-flags-sprite"
-    aria-hidden="true"
-    dangerouslySetInnerHTML={{ __html: currencyFlagsSprite }}
-  />
-);
 
 export default CurrencyFlag;

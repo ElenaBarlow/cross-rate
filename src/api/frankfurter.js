@@ -139,6 +139,7 @@ export const getTimeSeries = async (base, quote, range) => {
   const points = data
     .filter((point) => point?.date && Number.isFinite(point?.rate))
     .map((point) => ({ date: point.date, rate: point.rate }))
+    .filter((point) => point.date >= dateWindow.from && point.date <= dateWindow.to)
     .sort((a, b) => a.date.localeCompare(b.date));
 
   if (points.length === 0) {

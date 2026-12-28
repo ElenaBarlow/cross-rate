@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import CurrencySelect from './CurrencySelect';
 import { Line } from 'react-chartjs-2'; 
 import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, Title, Tooltip, Legend, Filler } from 'chart.js';
@@ -6,6 +6,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faRightLeft, faStar, faPenToSquare, faX } from '@fortawesome/free-solid-svg-icons';
 import PropTypes from 'prop-types';
 import { getCurrencies, getLatestRate, getTimeSeries } from '../api/frankfurter';
+import { formatDate, formatNumber } from '../formatters';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Title, Tooltip, Legend, Filler);
 
@@ -22,21 +23,7 @@ const getErrorMessage = (error, fallback) => (
 );
 
 const MAX_AMOUNT = 999999999999.99;
-const amountFormatter = new Intl.NumberFormat(undefined, {
-  maximumFractionDigits: 2,
-});
-const preciseNumberFormatter = new Intl.NumberFormat(undefined, {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-const axisNumberFormatter = new Intl.NumberFormat(undefined, {
-  maximumSignificantDigits: 6,
-});
-
-const formatCompactChartDate = (date, range) => {
-  const [year, month, day] = date.split('-');
-  return range === '5Y' ? `${month}/${year.slice(2)}` : `${day}/${month}`;
-};
+const MAX_COMMISSION_RATE = 100;
 
 const ConverterForm = ({ isLightMode }) => {
   const [amount, setAmount] = useState('0');
@@ -45,6 +32,7 @@ const ConverterForm = ({ isLightMode }) => {
   const [toCurrency, setToCurrency] = useState("EGP");
   const [favorites, setFavorites] = useState([]);
   const [commissionRate, setCommissionRate] = useState(0);
+  const [isCommissionAtCap, setIsCommissionAtCap] = useState(false);
   const [isFavorite, setIsFavorite] = useState(false);
   const [buttonText, setButtonText] = useState("Save Favorite");
   const [currencies, setCurrencies] = useState([]);
@@ -59,6 +47,8 @@ const ConverterForm = ({ isLightMode }) => {
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
   const [chartInstance, setChartInstance] = useState(null); 
   const [swapButtonMobile, setSwapButtonMobile] = useState(window.innerWidth <= 520);
+  const [chartWidth, setChartWidth] = useState(0);
+  const chartContainerRef = useRef(null);
 
   useEffect(() => {
     const timeoutId = setTimeout(() => {
@@ -180,19 +170,20 @@ const ConverterForm = ({ isLightMode }) => {
       return null;
     }
 
+    const boundedCommissionRate = Math.min(MAX_COMMISSION_RATE, Math.max(0, numericCommissionRate));
     const convertedAmount = rate * numericAmount;
-    const commission = convertedAmount * (numericCommissionRate / 100);
-    const finalAmount = convertedAmount - commission;
+    const commission = convertedAmount * (boundedCommissionRate / 100);
+    const finalAmount = Math.max(0, convertedAmount - commission);
 
     if (![convertedAmount, commission, finalAmount].every(Number.isFinite)) {
       return null;
     }
 
     return {
-      inputAmount: amountFormatter.format(numericAmount),
-      convertedAmount: preciseNumberFormatter.format(convertedAmount),
-      commission: preciseNumberFormatter.format(commission),
-      finalAmount: preciseNumberFormatter.format(finalAmount),
+      inputAmount: formatNumber(numericAmount),
+      convertedAmount: formatNumber(convertedAmount),
+      commission: formatNumber(commission),
+      finalAmount: formatNumber(finalAmount),
     };
   }, [debouncedAmount, commissionRate, rate]);
 
@@ -227,8 +218,8 @@ const ConverterForm = ({ isLightMode }) => {
   }, [chartPoints, rate]);
 
   const formattedPercentageChange = percentageChange === 0
-    ? '0.00'
-    : `${percentageChange > 0 ? '+' : '-'}${preciseNumberFormatter.format(Math.abs(percentageChange))}`;
+    ? formatNumber(0)
+    : `${percentageChange > 0 ? '+' : '-'}${formatNumber(Math.abs(percentageChange))}`;
 
   const chartData = {
     labels: displayChartPoints.map((point) => point.date),
@@ -246,7 +237,7 @@ const ConverterForm = ({ isLightMode }) => {
     ],
   };
   
-  const useCompactDateLabels = windowWidth <= 520;
+  const maxChartTicks = chartWidth ? Math.max(2, Math.floor(chartWidth / 88)) : 4;
 
   const chartOptions = {
     responsive: true,
@@ -257,25 +248,34 @@ const ConverterForm = ({ isLightMode }) => {
       },
       tooltip: {
         callbacks: {
-          label: (context) => axisNumberFormatter.format(context.parsed.y),
+          title: (items) => (items[0]?.label ? formatDate(items[0].label) : ''),
+          label: (context) => formatNumber(context.parsed.y),
         },
       }, 
     },
     scales: {
       x: {
+        afterBuildTicks(axis) {
+          const lastTick = axis.ticks[axis.ticks.length - 1];
+          if (lastTick) {
+            lastTick.major = true;
+          }
+        },
         ticks: {
           autoSkip: true,
+          major: {
+            enabled: true,
+          },
           maxRotation: 0,
-          maxTicksLimit: useCompactDateLabels ? 4 : selectedTimeRange === '5Y' ? 6 : selectedTimeRange === '1Y' ? 8 : 10,
+          maxTicksLimit: maxChartTicks,
           callback(value) {
-            const label = this.getLabelForValue(value);
-            return useCompactDateLabels ? formatCompactChartDate(label, selectedTimeRange) : label;
+            return formatDate(this.getLabelForValue(value));
           },
         },
       },
       y: {
         ticks: {
-          callback: (value) => axisNumberFormatter.format(value),
+          callback: (value) => formatNumber(value),
         },
       },
     },
@@ -401,6 +401,30 @@ const ConverterForm = ({ isLightMode }) => {
       setAmount(value);
     }
   };
+
+  const handleCommissionChange = (e) => {
+    const value = e.target.value;
+
+    if (value === '') {
+      setCommissionRate(value);
+      setIsCommissionAtCap(false);
+      return;
+    }
+
+    const numericValue = Number(value);
+    if (!Number.isFinite(numericValue)) return;
+
+    if (numericValue < 0) {
+      setCommissionRate('0');
+      setIsCommissionAtCap(false);
+    } else if (numericValue > MAX_COMMISSION_RATE) {
+      setCommissionRate(String(MAX_COMMISSION_RATE));
+      setIsCommissionAtCap(true);
+    } else if (value.length <= 19) {
+      setCommissionRate(value);
+      setIsCommissionAtCap(false);
+    }
+  };
   
   useEffect(() => {
     const savedFavorites = JSON.parse(localStorage.getItem("favorites")) || [];
@@ -413,20 +437,19 @@ const ConverterForm = ({ isLightMode }) => {
   };
 
   const handleSelectFavorite = (pair) => {
+    const numericCommissionRate = Number(pair.commissionRate ?? 0);
+    const boundedCommissionRate = Number.isFinite(numericCommissionRate)
+      ? Math.min(MAX_COMMISSION_RATE, Math.max(0, numericCommissionRate))
+      : 0;
+
     setFromCurrency(pair.fromCurrency);
     setToCurrency(pair.toCurrency);
     setAmount(String(pair.amount ?? ''));
-    setCommissionRate(pair.commissionRate ?? 0);
+    setCommissionRate(String(boundedCommissionRate));
+    setIsCommissionAtCap(numericCommissionRate > MAX_COMMISSION_RATE);
   };
 
-  const getCurrentDate = () => {
-    const today = new Date();
-    const day = String(today.getDate()).padStart(2, '0'); 
-    const month = String(today.getMonth() + 1).padStart(2, '0');
-    const year = today.getFullYear();
-
-    return `${day}/${month}/${year}`;
-  };
+  const getCurrentDate = () => formatDate(new Date());
 
   useEffect(() => {
     if (isEditOpen) {
@@ -440,6 +463,26 @@ const ConverterForm = ({ isLightMode }) => {
       document.body.style.overflow = 'auto';
     };
   }, [isEditOpen]);
+
+  useEffect(() => {
+    const chartContainer = chartContainerRef.current;
+    if (!chartContainer) return undefined;
+
+    const updateChartWidth = () => {
+      setChartWidth(chartContainer.getBoundingClientRect().width);
+    };
+
+    updateChartWidth();
+
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', updateChartWidth);
+      return () => window.removeEventListener('resize', updateChartWidth);
+    }
+
+    const resizeObserver = new ResizeObserver(updateChartWidth);
+    resizeObserver.observe(chartContainer);
+    return () => resizeObserver.disconnect();
+  }, []);
 
   useEffect(() => {
     const handleResize = () => {
@@ -502,25 +545,14 @@ const ConverterForm = ({ isLightMode }) => {
         type="number"
         value={commissionRate}
         className="commission-input"
-        onChange={(e) => {
-          const value = e.target.value;
-          if (value === '') {
-            setCommissionRate(value);
-            return;
-          }
-
-          const numericValue = Number(value);
-          if (!Number.isFinite(numericValue)) return;
-
-          if (numericValue < 0) {
-            setCommissionRate('0');
-          } else if (value.length <= 19) {
-            setCommissionRate(value);
-          }
-        }}
+        onChange={handleCommissionChange}
         min="0"
+        max={MAX_COMMISSION_RATE}
         step="0.01"
       />
+      {isCommissionAtCap && (
+        <p className="input-limit-message" role="alert">Commission is capped at 100%.</p>
+      )}
       </div>
   </div>
 
@@ -591,13 +623,15 @@ const ConverterForm = ({ isLightMode }) => {
             <>
               {`${conversion.inputAmount} ${fromCurrency} = ${conversion.convertedAmount} ${toCurrency}`} <br />
               {`Fee: ${conversion.commission} ${toCurrency}`} <br />
-              {`Final: ${conversion.finalAmount} ${toCurrency}`} <br />
-              {`Rate date: ${rateDate}`}
+              {`Final: ${conversion.finalAmount} ${toCurrency}`}
             </>
           ) : (
             'Enter a valid amount.'
           )}
         </p>
+        {!isRateLoading && !resultErrorMessage && conversion && rateDate && (
+          <p className="rate-date">Rate date: {formatDate(rateDate)}</p>
+        )}
 
        
         {/* Time Range Selector */}
@@ -627,7 +661,7 @@ const ConverterForm = ({ isLightMode }) => {
           </h2>
 
           </div>
-          <div className="chart">
+          <div className="chart" ref={chartContainerRef}>
             {isChartLoading ? (
               <p className="chart-status">Loading chart...</p>
             ) : chartError ? (

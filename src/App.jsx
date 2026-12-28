@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import ConverterForm from "./components/ConverterForm";
-import { CurrencyFlagsSprite } from './components/CurrencyFlag';
 import '../src/index.css';
 function App() {
   const [isLightMode, setIsLightMode] = useState(() => {
@@ -18,7 +17,6 @@ function App() {
 
   return (
     <div className={`container ${!isLightMode ? 'darkmode' : ''}`}>
-      <CurrencyFlagsSprite />
       <div className="dark-mode-wrapper">
         <label className="switch">
           <input
