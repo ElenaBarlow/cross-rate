@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import ConversionInputs from './converter/ConversionInputs';
 import ConversionResult from './converter/ConversionResult';
@@ -6,7 +6,7 @@ import ExchangeRateChart from './converter/ExchangeRateChart';
 import FavoritesPanel from './converter/FavoritesPanel';
 import EditFavoriteModal from './converter/EditFavoriteModal';
 import { useCurrencies } from '../hooks/useCurrencies';
-import { useLatestRate } from '../hooks/useLatestRate';
+import { useLatestRates } from '../hooks/useLatestRates';
 import { useTimeSeries } from '../hooks/useTimeSeries';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useFavorites } from '../hooks/useFavorites';
@@ -18,14 +18,22 @@ const ConverterForm = ({ isLightMode }) => {
   const [amount, setAmount] = useState('0');
   const debouncedAmount = useDebouncedValue(amount);
   const [fromCurrency, setFromCurrency] = useState("USD");
-  const [toCurrency, setToCurrency] = useState("EGP");
+  const [targetRows, setTargetRows] = useState([{ id: 1, currency: "EGP" }]);
+  const [selectedTargetId, setSelectedTargetId] = useState(1);
+  const nextTargetId = useRef(2);
   const [commissionRate, setCommissionRate] = useState(0);
   const [isCommissionAtCap, setIsCommissionAtCap] = useState(false);
   const [selectedTimeRange, setSelectedTimeRange] = useState('1M');
 
   const { currencies, currencyListError } = useCurrencies();
-  const { rateData, isRateLoading, rateError } = useLatestRate(fromCurrency, toCurrency);
-  const { chartPoints, isChartLoading, chartError } = useTimeSeries(fromCurrency, toCurrency, selectedTimeRange);
+  const ratesByRowId = useLatestRates(fromCurrency, targetRows);
+  const selectedTarget = targetRows.find((row) => row.id === selectedTargetId) || targetRows[0];
+  const selectedRateState = ratesByRowId[selectedTarget.id] || {
+    rateData: null,
+    isRateLoading: true,
+    rateError: '',
+  };
+  const { chartPoints, isChartLoading, chartError } = useTimeSeries(fromCurrency, selectedTarget.currency, selectedTimeRange);
   const {
     favorites,
     isFavorite,
@@ -45,18 +53,23 @@ const ConverterForm = ({ isLightMode }) => {
   ), [currencies]);
 
   const currencySymbol = currenciesByCode[fromCurrency]?.symbol || '';
-  const rate = rateData?.rate ?? null;
-  const rateDate = rateData?.date ?? '';
 
-  const conversion = useMemo(() => (
-    calculateConversion(debouncedAmount, commissionRate, rate)
-  ), [debouncedAmount, commissionRate, rate]);
+  const conversionRows = useMemo(() => (
+    targetRows.map((row) => {
+      const rateState = ratesByRowId[row.id] || {
+        rateData: null,
+        isRateLoading: true,
+        rateError: '',
+      };
+      const rate = rateState.rateData?.rate ?? null;
 
-  const resultErrorMessage = rateError
-    ? `Unable to load exchange rate: ${rateError}`
-    : currencyListError
-      ? `Unable to load currency list: ${currencyListError}`
-      : '';
+      return {
+        ...row,
+        ...rateState,
+        conversion: calculateConversion(debouncedAmount, commissionRate, rate),
+      };
+    })
+  ), [targetRows, ratesByRowId, debouncedAmount, commissionRate]);
 
   const handleFormSubmit = (e) => {
     e.preventDefault();
@@ -65,7 +78,7 @@ const ConverterForm = ({ isLightMode }) => {
   const handleSaveCurrentFavorite = () => {
     handleSaveFavorite({
       fromCurrency,
-      toCurrency,
+      toCurrency: selectedTarget.currency,
       amount,
       commissionRate,
     });
@@ -109,9 +122,47 @@ const ConverterForm = ({ isLightMode }) => {
     }
   };
 
+  const handleTargetCurrencyChange = (rowId, currency) => {
+    setTargetRows((rows) => rows.map((row) => (
+      row.id === rowId ? { ...row, currency } : row
+    )));
+    setSelectedTargetId(rowId);
+  };
+
+  const handleAddTarget = () => {
+    const usedCurrencies = new Set(targetRows.map((row) => row.currency));
+    const currency = ['EUR', 'GBP', 'JPY', 'EGP'].find((code) => (
+      code !== fromCurrency && !usedCurrencies.has(code)
+    )) || currencies.find(({ code }) => (
+      code !== fromCurrency && !usedCurrencies.has(code)
+    ))?.code || 'EUR';
+    const id = nextTargetId.current;
+
+    nextTargetId.current += 1;
+    setTargetRows((rows) => [...rows, { id, currency }]);
+    setSelectedTargetId(id);
+  };
+
+  const handleRemoveTarget = (rowId) => {
+    if (targetRows.length === 1) return;
+
+    const removedIndex = targetRows.findIndex((row) => row.id === rowId);
+    const nextRows = targetRows.filter((row) => row.id !== rowId);
+    setTargetRows(nextRows);
+
+    if (selectedTargetId === rowId) {
+      setSelectedTargetId(nextRows[Math.min(removedIndex, nextRows.length - 1)].id);
+    }
+  };
+
   const handleSwapCurrencies = () => {
-    setFromCurrency(toCurrency);
-    setToCurrency(fromCurrency);
+    const currentFromCurrency = fromCurrency;
+    setFromCurrency(selectedTarget.currency);
+    setTargetRows((rows) => rows.map((row) => (
+      row.id === selectedTarget.id
+        ? { ...row, currency: currentFromCurrency }
+        : row
+    )));
   };
 
   const handleSelectFavorite = (pair) => {
@@ -119,9 +170,12 @@ const ConverterForm = ({ isLightMode }) => {
     const boundedCommissionRate = Number.isFinite(numericCommissionRate)
       ? Math.min(MAX_COMMISSION_RATE, Math.max(0, numericCommissionRate))
       : 0;
+    const id = nextTargetId.current;
 
+    nextTargetId.current += 1;
     setFromCurrency(pair.fromCurrency);
-    setToCurrency(pair.toCurrency);
+    setTargetRows([{ id, currency: pair.toCurrency }]);
+    setSelectedTargetId(id);
     setAmount(String(pair.amount ?? ''));
     setCommissionRate(String(boundedCommissionRate));
     setIsCommissionAtCap(numericCommissionRate > MAX_COMMISSION_RATE);
@@ -146,8 +200,10 @@ const ConverterForm = ({ isLightMode }) => {
         onSwapCurrencies={handleSwapCurrencies}
         fromCurrency={fromCurrency}
         onFromCurrencyChange={setFromCurrency}
-        toCurrency={toCurrency}
-        onToCurrencyChange={setToCurrency}
+        targetRows={targetRows}
+        onTargetCurrencyChange={handleTargetCurrencyChange}
+        onAddTarget={handleAddTarget}
+        onRemoveTarget={handleRemoveTarget}
         currencies={currencies}
         isLightMode={isLightMode}
       />
@@ -155,18 +211,17 @@ const ConverterForm = ({ isLightMode }) => {
               <hr ></hr>
 
       <ConversionResult
-        isRateLoading={isRateLoading}
-        resultErrorMessage={resultErrorMessage}
-        conversion={conversion}
+        rows={conversionRows}
+        selectedRowId={selectedTarget.id}
+        onSelectRow={setSelectedTargetId}
         fromCurrency={fromCurrency}
-        toCurrency={toCurrency}
-        rateDate={rateDate}
+        currencyListError={currencyListError}
       />
 
       <ExchangeRateChart
         fromCurrency={fromCurrency}
-        toCurrency={toCurrency}
-        rateData={rateData}
+        toCurrency={selectedTarget.currency}
+        rateData={selectedRateState.rateData}
         chartPoints={chartPoints}
         isChartLoading={isChartLoading}
         chartError={chartError}
@@ -190,7 +245,7 @@ const ConverterForm = ({ isLightMode }) => {
         editValue={editValue}
         onEditValueChange={setEditValue}
         onSave={handleEditSave}
-        onCancel={handleEditCancel}
+onCancel={handleEditCancel}
       />
 
       </form>

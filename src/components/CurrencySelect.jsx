@@ -54,7 +54,9 @@ const CurrencySelect = ({ selectedCurrency, handleCurrency, currencies = [] }) =
       menu.style.maxHeight = '';
       const menuRect = menu.getBoundingClientRect();
       const borderBottom = parseFloat(getComputedStyle(menu).borderBottomWidth) || 0;
-      const contentBoundary = menuRect.height - borderBottom;
+      const viewportAllowance = window.innerHeight - menuRect.top;
+      const availableOuterHeight = Math.min(menuRect.height, viewportAllowance);
+      const contentBoundary = availableOuterHeight - borderBottom;
       const rows = [...menu.querySelectorAll('.currency-select__dropdown-item')];
       let rowBoundary = 0;
 
@@ -74,6 +76,7 @@ const CurrencySelect = ({ selectedCurrency, handleCurrency, currencies = [] }) =
 
     alignMenuToRowBoundary();
     window.addEventListener('resize', alignMenuToRowBoundary);
+    window.addEventListener('scroll', alignMenuToRowBoundary);
 
     let resizeObserver;
     if (typeof ResizeObserver !== 'undefined') {
@@ -88,6 +91,7 @@ const CurrencySelect = ({ selectedCurrency, handleCurrency, currencies = [] }) =
 
     return () => {
       window.removeEventListener('resize', alignMenuToRowBoundary);
+      window.removeEventListener('scroll', alignMenuToRowBoundary);
       resizeObserver?.disconnect();
     };
   }, [isOpen, searchTerm, currencies]);
