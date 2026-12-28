@@ -1054,3 +1054,57 @@ color: #333;
   margin: 0;
   padding: 0;
 }
+
+.compare-toggle {
+  display: block;
+  margin: -0.6rem auto 1rem;
+}
+
+.compare-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.45rem 0.65rem;
+  max-width: 100%;
+  margin: -0.5rem auto 1rem;
+}
+
+.compare-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: 100%;
+  border: 0.1rem solid #323232;
+  border-radius: 0.45rem;
+  background: white;
+  box-shadow: 0.1rem 0.1rem #323232;
+  padding: 0.2rem 0.35rem;
+  color: #323232;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.compare-legend-swatch {
+  width: 0.7rem;
+  height: 0.7rem;
+  flex: 0 0 0.7rem;
+  border: 1px solid #323232;
+  border-radius: 50%;
+}
+
+.compare-legend-code {
+  letter-spacing: 0.03rem;
+}
+
+@media (max-width: 390px) {
+  .compare-legend {
+    gap: 0.35rem;
+  }
+
+  .compare-legend-item {
+    font-size: 0.72rem;
+    padding: 0.18rem 0.28rem;
+  }
+}

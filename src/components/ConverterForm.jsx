@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import ConversionInputs from './converter/ConversionInputs';
 import ConversionResult from './converter/ConversionResult';
@@ -8,6 +8,7 @@ import EditFavoriteModal from './converter/EditFavoriteModal';
 import { useCurrencies } from '../hooks/useCurrencies';
 import { useLatestRates } from '../hooks/useLatestRates';
 import { useTimeSeries } from '../hooks/useTimeSeries';
+import { useCompareTimeSeries, getCompareSeriesKey } from '../hooks/useCompareTimeSeries';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useFavorites } from '../hooks/useFavorites';
 import { calculateConversion } from '../utils/conversion';
@@ -24,6 +25,7 @@ const ConverterForm = ({ isLightMode }) => {
   const [commissionRate, setCommissionRate] = useState(0);
   const [isCommissionAtCap, setIsCommissionAtCap] = useState(false);
   const [selectedTimeRange, setSelectedTimeRange] = useState('1M');
+  const [isCompareEnabled, setIsCompareEnabled] = useState(false);
 
   const { currencies, currencyListError } = useCurrencies();
   const ratesByRowId = useLatestRates(fromCurrency, targetRows);
@@ -34,6 +36,7 @@ const ConverterForm = ({ isLightMode }) => {
     rateError: '',
   };
   const { chartPoints, isChartLoading, chartError } = useTimeSeries(fromCurrency, selectedTarget.currency, selectedTimeRange);
+  const compareSeriesByKey = useCompareTimeSeries(fromCurrency, targetRows, selectedTimeRange, isCompareEnabled);
   const {
     favorites,
     isFavorite,
@@ -51,6 +54,29 @@ const ConverterForm = ({ isLightMode }) => {
   const currenciesByCode = useMemo(() => (
     Object.fromEntries(currencies.map((currency) => [currency.code, currency]))
   ), [currencies]);
+
+  useEffect(() => {
+    if (targetRows.length === 1) {
+      setIsCompareEnabled(false);
+    }
+  }, [targetRows.length]);
+
+  const compareRows = useMemo(() => (
+    targetRows.map((row) => {
+      const key = getCompareSeriesKey(fromCurrency, row.currency, selectedTimeRange);
+      const seriesState = compareSeriesByKey[key];
+      const rateState = ratesByRowId[row.id];
+
+      return {
+        id: row.id,
+        currency: row.currency,
+        points: seriesState?.points || [],
+        rateData: rateState?.rateData || null,
+        isSeriesLoading: isCompareEnabled && (!seriesState || seriesState.isLoading),
+        seriesError: seriesState?.error || '',
+      };
+    })
+  ), [targetRows, fromCurrency, selectedTimeRange, compareSeriesByKey, ratesByRowId, isCompareEnabled]);
 
   const currencySymbol = currenciesByCode[fromCurrency]?.symbol || '';
 
@@ -228,6 +254,10 @@ const ConverterForm = ({ isLightMode }) => {
         selectedTimeRange={selectedTimeRange}
         onTimeRangeChange={setSelectedTimeRange}
         isLightMode={isLightMode}
+        targetCount={targetRows.length}
+        isCompareEnabled={isCompareEnabled}
+        onCompareChange={setIsCompareEnabled}
+        compareRows={compareRows}
       />
 
       <FavoritesPanel
