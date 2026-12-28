@@ -340,12 +340,14 @@ label {
 }
 
 .currency-select__flag {
+  display: inline-block;
   width: 1.7rem;
   height: 1.275rem;
   margin-right: 0.7rem;
   margin-left: -0.5rem;
   flex: 0 0 1.7rem;
   object-fit: cover;
+  background-repeat: no-repeat;
   border-radius: 0.15rem;
 }
 
@@ -918,6 +920,10 @@ color: #333;
   .currency-select__clear-icon {
     right: 9%;
   }
+
+  .currency-select__dropdown-menu {
+    max-height: 27.02rem;
+  }
 }
 
 @media (max-width: 375px) {
@@ -988,13 +994,6 @@ color: #333;
   font-weight: 700;
   line-height: 1;
   text-align: center;
-}
-
-.currency-flags-sprite {
-  position: absolute;
-  width: 0;
-  height: 0;
-  overflow: hidden;
 }
 
 .favorites-list {

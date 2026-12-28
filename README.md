@@ -1,8 +1,25 @@
-# React + Vite
+# Currency Converter
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A React and Vite currency converter with historical exchange-rate charts, commission calculation, and saved favourite conversions.
 
-Currently, two official plugins are available:
+Exchange-rate and currency data come from [Frankfurter](https://www.frankfurter.dev/), a free currency-rate API. The application calls the API directly from the browser and does not require an API key.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+## Run locally
+
+```bash
+npm install
+npm run dev
+```
+
+Vite prints the local development URL when the server starts.
+
+## Production build
+
+```bash
+npm run build
+npm run preview
+```
+
+## Live application
+
+Deployment URL: _coming soon_
