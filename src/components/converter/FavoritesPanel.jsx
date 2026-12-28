@@ -13,7 +13,7 @@ const FavoritesPanel = ({
 }) => (
   <>
         <button type="button" className={`favorite-button ${isFavorite ? 'favorite-active' : ''}`} onClick={onSaveFavorite}>
-          <FontAwesomeIcon icon={faStar} className={`star-icon ${isFavorite ? 'star-filled' : ''}`} />
+          <FontAwesomeIcon icon={faStar} className="star-icon" />
           {buttonText}
         </button>
 

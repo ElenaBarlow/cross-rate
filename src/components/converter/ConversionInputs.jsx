@@ -5,6 +5,20 @@ import PropTypes from 'prop-types';
 import CurrencySelect from '../CurrencySelect';
 import { MAX_COMMISSION_RATE } from './converterConstants';
 
+const AddTargetIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="1.5em" height="1.5em" viewBox="0 0 24 24">
+    <path d="M0 0h24v24H0z" fill="none" />
+    <path fill="currentColor" d="M11 13H5v-2h6V5h2v6h6v2h-6v6h-2z" />
+  </svg>
+);
+
+const RemoveTargetIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="1.5em" height="1.5em" viewBox="0 0 24 24">
+    <path d="M0 0h24v24H0z" fill="none" />
+    <path fill="currentColor" d="M6.4 19L5 17.6l5.6-5.6L5 6.4L6.4 5l5.6 5.6L17.6 5L19 6.4L13.4 12l5.6 5.6l-1.4 1.4l-5.6-5.6z" />
+  </svg>
+);
+
 const ConversionInputs = ({
   amount,
   onAmountChange,
@@ -20,22 +34,25 @@ const ConversionInputs = ({
   onAddTarget,
   onRemoveTarget,
   currencies,
-  isLightMode,
 }) => {
   const [swapButtonMobile, setSwapButtonMobile] = useState(window.innerWidth <= 520);
 
   useEffect(() => {
     const handleResize = () => {
-      if (window.innerWidth <= 520) {
-        setSwapButtonMobile(window.innerWidth <= 520);
-      } else {
-        setSwapButtonMobile(false);
-      }
+      setSwapButtonMobile(window.innerWidth <= 520);
     };
 
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
   }, []);
+
+  const renderCurrencySelect = (row) => (
+    <CurrencySelect
+      selectedCurrency={row.currency}
+      handleCurrency={(currency) => onTargetCurrencyChange(row.id, currency)}
+      currencies={currencies}
+    />
+  );
 
   return (
     <div className="form-column">
@@ -103,7 +120,6 @@ const ConversionInputs = ({
         selectedCurrency={fromCurrency}
         handleCurrency={onFromCurrencyChange}
         currencies={currencies}
-        isLightMode={isLightMode}
       />
 
     </div>
@@ -129,61 +145,28 @@ const ConversionInputs = ({
           event.stopPropagation();
           onAddTarget();
         }}
-      ><svg xmlns="http://www.w3.org/2000/svg" width="1.5em" height="1.5em" viewBox="0 0 24 24">
-	<path d="M0 0h24v24H0z" fill="none" />
-	<path fill="currentColor" d="M11 13H5v-2h6V5h2v6h6v2h-6v6h-2z" />
-</svg>
+      ><AddTargetIcon />
 </button>
     </label>
-      {targetRows.length === 1 ? (
-        <CurrencySelect
-          selectedCurrency={targetRows[0].currency}
-          handleCurrency={(currency) => onTargetCurrencyChange(targetRows[0].id, currency)}
-          currencies={currencies}
-          isLightMode={isLightMode}
-        />
-      ) : (
-        <div className="target-row first-target-row">
-          <CurrencySelect
-            selectedCurrency={targetRows[0].currency}
-            handleCurrency={(currency) => onTargetCurrencyChange(targetRows[0].id, currency)}
-            currencies={currencies}
-            isLightMode={isLightMode}
-          />
-          <button
-            type="button"
-            className="target-control-button target-remove-button"
-            aria-label="Remove first target currency"
-            title="Remove first target currency"
-            onClick={() => onRemoveTarget(targetRows[0].id)}
-          ><svg xmlns="http://www.w3.org/2000/svg" width="1.5em" height="1.5em" viewBox="0 0 24 24">
-	<path d="M0 0h24v24H0z" fill="none" />
-	<path fill="currentColor" d="M6.4 19L5 17.6l5.6-5.6L5 6.4L6.4 5l5.6 5.6L17.6 5L19 6.4L13.4 12l5.6 5.6l-1.4 1.4l-5.6-5.6z" />
-</svg>
-</button>
-        </div>
-      )}
-      {targetRows.slice(1).map((row) => (
-        <div className="target-row additional-target-row" key={row.id}>
-          <CurrencySelect
-            selectedCurrency={row.currency}
-            handleCurrency={(currency) => onTargetCurrencyChange(row.id, currency)}
-            currencies={currencies}
-            isLightMode={isLightMode}
-          />
-          <button
-            type="button"
-            className="target-control-button target-remove-button"
-            aria-label={`Remove ${row.currency} target currency`}
-            title={`Remove ${row.currency} target currency`}
-            onClick={() => onRemoveTarget(row.id)}
-          ><svg xmlns="http://www.w3.org/2000/svg" width="1.5em" height="1.5em" viewBox="0 0 24 24">
-	<path d="M0 0h24v24H0z" fill="none" />
-	<path fill="currentColor" d="M6.4 19L5 17.6l5.6-5.6L5 6.4L6.4 5l5.6 5.6L17.6 5L19 6.4L13.4 12l5.6 5.6l-1.4 1.4l-5.6-5.6z" />
-</svg>
-</button>
-        </div>
-      ))}
+      {targetRows.length === 1 ? renderCurrencySelect(targetRows[0]) : targetRows.map((row, index) => {
+        const removeLabel = index === 0
+          ? 'Remove first target currency'
+          : `Remove ${row.currency} target currency`;
+
+        return (
+          <div className="target-row" key={row.id}>
+            {renderCurrencySelect(row)}
+            <button
+              type="button"
+              className="target-control-button target-remove-button"
+              aria-label={removeLabel}
+              title={removeLabel}
+              onClick={() => onRemoveTarget(row.id)}
+            ><RemoveTargetIcon />
+            </button>
+          </div>
+        );
+      })}
 
     </div>
   </div>
@@ -209,7 +192,6 @@ ConversionInputs.propTypes = {
   onAddTarget: PropTypes.func.isRequired,
   onRemoveTarget: PropTypes.func.isRequired,
   currencies: PropTypes.arrayOf(PropTypes.object).isRequired,
-  isLightMode: PropTypes.bool.isRequired,
 };
 
 export default ConversionInputs;

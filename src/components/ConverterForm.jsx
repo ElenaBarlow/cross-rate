@@ -231,7 +231,6 @@ const ConverterForm = ({ isLightMode }) => {
         onAddTarget={handleAddTarget}
         onRemoveTarget={handleRemoveTarget}
         currencies={currencies}
-        isLightMode={isLightMode}
       />
 
               <hr ></hr>

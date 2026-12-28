@@ -13,13 +13,7 @@ const CurrencySelect = ({ selectedCurrency, handleCurrency, currencies = [] }) =
 
   useEffect(() => {
     const handleResize = () => {
-      if (window.innerWidth <= 661) {
-        setPlaceholderText("Search..."); 
-        
-      }
-       else {
-        setPlaceholderText("Search Currency...");
-      }
+      setPlaceholderText(window.innerWidth <= 661 ? "Search..." : "Search Currency...");
     };
 
     window.addEventListener("resize", handleResize);
@@ -109,7 +103,7 @@ const CurrencySelect = ({ selectedCurrency, handleCurrency, currencies = [] }) =
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
     };
-  }, [dropdownRef]);
+  }, []);
 
   return (
     <div className="currency-select" ref={dropdownRef}>

@@ -22,55 +22,53 @@ export const useCompareTimeSeries = (fromCurrency, targetRows, selectedTimeRange
     if (!isEnabled) return undefined;
 
     const rowsToFetch = [];
+    const writeSeries = (key, value) => {
+      seriesRef.current = {
+        ...seriesRef.current,
+        [key]: value,
+      };
+    };
+    const publishSeries = () => {
+      if (isMountedRef.current) {
+        setSeriesByKey({ ...seriesRef.current });
+      }
+    };
 
     targetRows.forEach((row) => {
       const key = getCompareSeriesKey(fromCurrency, row.currency, selectedTimeRange);
       const existingSeries = seriesRef.current[key];
 
       if (!existingSeries || existingSeries.error) {
-        seriesRef.current = {
-          ...seriesRef.current,
-          [key]: {
-            points: null,
-            isLoading: true,
-            error: '',
-          },
-        };
+        writeSeries(key, {
+          points: null,
+          isLoading: true,
+          error: '',
+        });
         rowsToFetch.push({ row, key });
       }
     });
 
     if (rowsToFetch.length === 0) return undefined;
 
-    setSeriesByKey({ ...seriesRef.current });
+    publishSeries();
 
     rowsToFetch.forEach(({ row, key }) => {
       getTimeSeries(fromCurrency, row.currency, selectedTimeRange)
         .then((points) => {
-          seriesRef.current = {
-            ...seriesRef.current,
-            [key]: {
-              points,
-              isLoading: false,
-              error: '',
-            },
-          };
-          if (isMountedRef.current) {
-            setSeriesByKey({ ...seriesRef.current });
-          }
+          writeSeries(key, {
+            points,
+            isLoading: false,
+            error: '',
+          });
+          publishSeries();
         })
         .catch((error) => {
-          seriesRef.current = {
-            ...seriesRef.current,
-            [key]: {
-              points: null,
-              isLoading: false,
-              error: getErrorMessage(error, 'Unable to load the comparison chart.'),
-            },
-          };
-          if (isMountedRef.current) {
-            setSeriesByKey({ ...seriesRef.current });
-          }
+          writeSeries(key, {
+            points: null,
+            isLoading: false,
+            error: getErrorMessage(error, 'Unable to load the comparison chart.'),
+          });
+          publishSeries();
         });
     });
 

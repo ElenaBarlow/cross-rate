@@ -37,7 +37,7 @@ const EditFavoriteModal = ({
         </div>
 
         <button type="button" onClick={onSave} className='save-edit-button'>
-  <div className="svg-wrapper-1">
+  <div>
     <div className="save-edit-icon-container">
       <svg
         xmlns="http://www.w3.org/2000/svg"

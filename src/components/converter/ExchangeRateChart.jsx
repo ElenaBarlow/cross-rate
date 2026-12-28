@@ -68,7 +68,6 @@ const buildCompareModel = (compareRows, isLightMode) => {
 
       return ((currentRate - firstRate) / firstRate) * 100;
     });
-    const visibleValues = data.filter((value) => value !== null);
     const color = compareColors[index % compareColors.length];
 
     return {
@@ -76,7 +75,7 @@ const buildCompareModel = (compareRows, isLightMode) => {
       currency: row.currency,
       label: row.currency,
       data,
-      finalChange: visibleValues.length > 0 ? visibleValues[visibleValues.length - 1] : 0,
+      finalChange: data.length > 0 ? data[data.length - 1] : 0,
       borderColor: color,
       backgroundColor: color,
       pointBackgroundColor: color,
@@ -85,7 +84,6 @@ const buildCompareModel = (compareRows, isLightMode) => {
       pointRadius: 0,
       pointHoverRadius: 4,
       fill: false,
-      spanGaps: true,
       tension: 0.35,
     };
   });
@@ -108,8 +106,6 @@ const ExchangeRateChart = ({
   onCompareChange,
   compareRows,
 }) => {
-  const [windowWidth, setWindowWidth] = useState(window.innerWidth);
-  const [chartInstance, setChartInstance] = useState(null);
   const [chartWidth, setChartWidth] = useState(0);
   const chartContainerRef = useRef(null);
 
@@ -131,9 +127,7 @@ const ExchangeRateChart = ({
     return Number.isFinite(change) ? change : 0;
   }, [chartPoints, rate]);
 
-  const formattedPercentageChange = percentageChange === 0
-    ? formatNumber(0)
-    : `${percentageChange > 0 ? '+' : '-'}${formatNumber(Math.abs(percentageChange))}`;
+  const formattedPercentageChange = formatSignedPercentage(percentageChange);
 
   const singleChartData = {
     labels: displayChartPoints.map((point) => point.date),
@@ -225,10 +219,6 @@ const ExchangeRateChart = ({
     },
   }
 
-  const handleTimeRangeChange = (range) => {
-    onTimeRangeChange(range);
-  };
-
   useEffect(() => {
     const chartContainer = chartContainerRef.current;
     if (!chartContainer) return undefined;
@@ -248,30 +238,6 @@ const ExchangeRateChart = ({
     resizeObserver.observe(chartContainer);
     return () => resizeObserver.disconnect();
   }, []);
-
-  useEffect(() => {
-    const handleResize = () => {
-      setWindowWidth(window.innerWidth);
-    };
-
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
-  }, []);
-
-  useEffect(() => {
-    const handleChartResize = () => {
-      if (chartInstance) {
-        chartInstance.resize();
-      }
-    };
-
-    window.addEventListener('resize', handleChartResize);
-    handleChartResize();
-
-    return () => {
-      window.removeEventListener('resize', handleChartResize);
-    };
-  }, [isLightMode, windowWidth, chartInstance]);
 
   const isActiveChartLoading = isCompareActive ? compareIsLoading : isChartLoading;
   const activeChartError = isCompareActive ? compareError : chartError;
@@ -293,7 +259,7 @@ const ExchangeRateChart = ({
               type="button"
               key={button.value}
               className={`time-range-button ${selectedTimeRange === button.value ? 'active' : ''}`}
-              onClick={() => handleTimeRangeChange(button.value)}
+              onClick={() => onTimeRangeChange(button.value)}
             >
               {button.label}
             </button>
@@ -307,7 +273,7 @@ const ExchangeRateChart = ({
           <h2 className="chart-title">
             Exchange Rate Chart
             {!isCompareActive && !isChartLoading && !chartError && displayChartPoints.length > 1 && (
-              <span className={`percentage-change ${percentageChange < 0 ? 'decrease' : percentageChange > 0 ? 'increase' : 'neutral'}`}> ({formattedPercentageChange}%)</span>
+              <span className={`percentage-change ${percentageChange < 0 ? 'decrease' : percentageChange > 0 ? 'increase' : 'neutral'}`}> ({formattedPercentageChange})</span>
             )}
           </h2>
           {targetCount > 1 && (
@@ -341,7 +307,6 @@ const ExchangeRateChart = ({
             <Line
               data={activeChartData}
               options={chartOptions}
-              ref={(chart) => setChartInstance(chart)}
               aria-label={isCompareActive ? compareAriaLabel : `Exchange rate chart from ${fromCurrency} to ${toCurrency}`}
             />
           )}

@@ -32,37 +32,35 @@ export const useLatestRates = (fromCurrency, targetRows) => {
     ratesRef.current = nextRates;
     setRatesByRowId(nextRates);
 
+    const updateRowRate = (rowId, pairKey, rateState) => {
+      if (ignore || ratesRef.current[rowId]?.pairKey !== pairKey) return;
+
+      const nextState = {
+        ...ratesRef.current,
+        [rowId]: {
+          pairKey,
+          ...rateState,
+        },
+      };
+      ratesRef.current = nextState;
+      setRatesByRowId(nextState);
+    };
+
     rowsToFetch.forEach(({ row, pairKey }) => {
       getLatestRate(fromCurrency, row.currency)
         .then((data) => {
-          if (ignore || ratesRef.current[row.id]?.pairKey !== pairKey) return;
-
-          const nextState = {
-            ...ratesRef.current,
-            [row.id]: {
-              pairKey,
-              rateData: data,
-              isRateLoading: false,
-              rateError: '',
-            },
-          };
-          ratesRef.current = nextState;
-          setRatesByRowId(nextState);
+          updateRowRate(row.id, pairKey, {
+            rateData: data,
+            isRateLoading: false,
+            rateError: '',
+          });
         })
         .catch((error) => {
-          if (ignore || ratesRef.current[row.id]?.pairKey !== pairKey) return;
-
-          const nextState = {
-            ...ratesRef.current,
-            [row.id]: {
-              pairKey,
-              rateData: null,
-              isRateLoading: false,
-              rateError: getErrorMessage(error, 'Unable to load the exchange rate.'),
-            },
-          };
-          ratesRef.current = nextState;
-          setRatesByRowId(nextState);
+          updateRowRate(row.id, pairKey, {
+            rateData: null,
+            isRateLoading: false,
+            rateError: getErrorMessage(error, 'Unable to load the exchange rate.'),
+          });
         });
     });
 
