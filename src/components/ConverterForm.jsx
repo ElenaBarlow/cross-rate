@@ -91,6 +91,13 @@ const ConverterForm = ({ isLightMode }) => {
   }, []);
 
   useEffect(() => {
+    if (currencies.length === 0 || !document.fonts?.load) return;
+
+    const currencyNames = currencies.map(({ name }) => name).join(' ');
+    document.fonts.load('600 1rem Montserrat', currencyNames).catch(() => {});
+  }, [currencies]);
+
+  useEffect(() => {
     let ignore = false;
 
     setIsRateLoading(true);

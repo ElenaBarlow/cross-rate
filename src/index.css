@@ -341,8 +341,12 @@ label {
 
 .currency-select__flag {
   width: 1.7rem;
+  height: 1.275rem;
   margin-right: 0.7rem;
   margin-left: -0.5rem;
+  flex: 0 0 1.7rem;
+  object-fit: cover;
+  border-radius: 0.15rem;
 }
 
 .currency-select__arrow {
@@ -959,11 +963,23 @@ color: #333;
 }
 
 .currency-select__flag-fallback {
-  width: 1.7rem;
-  margin-right: 0.7rem;
-  margin-left: -0.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #323232;
+  background: #323232;
+  color: #ffffff;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1;
   text-align: center;
-  flex: 0 0 1.7rem;
+}
+
+.currency-flags-sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
 }
 
 .favorites-list {
