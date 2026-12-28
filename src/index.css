@@ -122,13 +122,19 @@
 
 .container {
   min-height: 100vh;
-  background: #e8e8e8;
+  background-color: #e8e8e8;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, .055) 0 1px, transparent 1px 24px),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, .055) 0 1px, transparent 1px 24px);
   width: 100vw; 
   overflow: hidden;
 }
 
 .container.darkmode {
-  background: #212121;
+  background-color: #212121;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, .045) 0 1px, transparent 1px 24px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, .045) 0 1px, transparent 1px 24px);
 }
 
 .converter-form {
