@@ -46,4 +46,4 @@ npm run preview
 
 ## Live
 
-https://rate-comparison.pages.dev
+https://cross-rate.pages.dev
