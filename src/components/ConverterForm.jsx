@@ -213,7 +213,7 @@ const ConverterForm = ({ isLightMode }) => {
     <div>
 
       <form className={`converter-form ${!isLightMode ? 'darkmode' : ''}`} onSubmit={handleFormSubmit}>
-      <h2 className="converter-title">Currency Converter</h2>
+      <h2 className="converter-title">Cross Rate</h2>
       <p className='current-date'>{getCurrentDate()}</p>
 
       <ConversionInputs
