@@ -1,4 +1,4 @@
-# Rate Comparison
+# Cross Rate
 
 A multi-currency converter that shows you which currencies actually moved.
 
