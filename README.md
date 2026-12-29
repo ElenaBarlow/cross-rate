@@ -46,4 +46,4 @@ npm run preview
 
 ## Live
 
-Deployment URL: coming soon
+https://rate-comparison.pages.dev
