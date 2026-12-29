@@ -30,16 +30,18 @@ So the comparison chart normalises every series to *percentage change from the s
 
 ## Run locally
 
-bash
+```bash
 npm install
 npm run dev
+```
 
 
 ## Production build
 
-bash
+```bash
 npm run build
 npm run preview
+```
 
 
 ## Live
